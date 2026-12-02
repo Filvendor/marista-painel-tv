@@ -113,8 +113,8 @@ const TELAS = /*==TELAS-INICIO==*/[
   }
 ]/*==TELAS-FIM==*/;
 
-const AJUSTES = { destaqueSeg: 5, recarregarSeg: 30, zoom: 0.98 };
-// recarregarSeg: consulta dados a cada 30 segundos, sem recarregar a página.
+const AJUSTES = { destaqueSeg: 0, recarregarSeg: 60, zoom: 0.98 };
+// recarregarSeg: consulta dados a cada 60 segundos, sem recarregar a página.
 // zoom: tamanho do painel na tela (0.98 = 98%). Se a TV cortar as bordas, diminua (ex.: 0.96)
 /* ===================================================================== */
 </script>
@@ -482,7 +482,7 @@ function render(){
   $("#subtitulo").textContent = D.subtitulo || "";
   $("#upd").textContent = D.atualizadoEm ? "Atualizado em " + D.atualizadoEm : "";
   const v = {meta:T.meta, real:T.realizado, falta:Math.max(T.meta-T.realizado,0)};
-  document.querySelectorAll("[data-n]").forEach(el=>contar(el, v[el.dataset.n]));
+  document.querySelectorAll("[data-n]").forEach(el=>{el.textContent=nf(v[el.dataset.n]);});
   $("#pTotal").textContent = Math.round(pT) + "%";
   $("#barTxt").innerHTML = "<b>" + pf(pT) + "</b> da meta atingida";
   $("#metaTxt").textContent = nf(T.meta);
@@ -492,7 +492,7 @@ function render(){
       <div class="row2"><div><div class="l">Meta</div><div class="v">${nf(o.meta)}</div></div>
       <div><div class="l">Realizado</div><div class="v">${nf(o.realizado)}</div></div></div>
       <div class="foot"><span class="l">Já realizado</span><span class="p">${pf(p)}</span></div>
-      <div class="sbar"><i data-w="${Math.min(p,100)}"></i></div>`; };
+      <div class="sbar"><i data-w="${Math.min(p,100)}" style="width:${Math.min(p,100)}%"></i></div>`; };
   $("#remat").innerHTML = mini("Rematrícula", D.rematricula);
   $("#novas").innerHTML = mini("Matrículas novas", D.novas);
 
@@ -500,7 +500,7 @@ function render(){
     return `<div class="seg">
       <div class="top"><div class="n">${esc(n)}</div><div class="p" style="color:${p>=100?'var(--ok)':'var(--ink)'}">${pf(p)}</div></div>
       <div><div class="s"><span><b>${nf(r)}</b> realizados · meta ${nf(m)}</span>${p>=100?'<span class="badge" role="img" aria-label="Meta atingida" title="Meta atingida">🏅</span>':''}</div>
-      <div class="sbar"><i data-w="${Math.min(p,100)}" style="background:${cor(p)}"></i></div></div></div>`; }).join("");
+      <div class="sbar"><i data-w="${Math.min(p,100)}" style="background:${cor(p)};width:${Math.min(p,100)}%"></i></div></div></div>`; }).join("");
 
   requestAnimationFrame(()=>setTimeout(()=>{
     $("#arc").style.strokeDashoffset = 326.7*(1-Math.min(pT,100)/100);
@@ -554,7 +554,7 @@ function mostrar(i){
     if(ant.dataset.src) setTimeout(()=>{ if(!ant.classList.contains("on")) ant.innerHTML=""; }, 1000); }
   els.forEach(e=>e.classList.toggle("on", e===el));
   document.querySelectorAll(".dots i").forEach((d,k)=>d.classList.toggle("on",k===atual));
-  if(t.tipo==="painel") reanimar();
+  if(t.tipo==="painel" && !$("#grid").children.length) render();
   if(el.dataset.src && !el.querySelector("iframe")){
     const sep = el.dataset.src.includes("?")?"&":"?";
     el.innerHTML = `<iframe src="${esc(el.dataset.src+sep+"t="+Date.now())}" sandbox="allow-scripts allow-forms allow-presentation" allow="autoplay; fullscreen"></iframe>`;
@@ -595,11 +595,7 @@ document.addEventListener("keydown", e=>{
   if(e.key==="ArrowLeft"){ mostrar(atual-1); e.preventDefault(); }
 });
 
-/* Destaque rotativo nos segmentos (movimento suave na tela) */
-let hi = -1;
-setInterval(()=>{ const s = document.querySelectorAll(".seg"); if(!s.length) return;
-  s.forEach(e=>e.classList.remove("hl")); hi = (hi+1)%s.length; s[hi].classList.add("hl");
-}, AJUSTES.destaqueSeg*1000);
+/* Destaque rotativo desativado para manter os gráficos estáveis. */
 
 /* Letreiro */
 let ai = 0, animLetreiro=null, timerLetreiro=null;
@@ -738,8 +734,14 @@ async function api(path, opts={}, token=null){
     return data;
   }finally{clearTimeout(timeout);}
 }
+function estadoCanonico(v){
+  if(Array.isArray(v))return v.map(estadoCanonico);
+  if(v && typeof v==="object")return Object.fromEntries(Object.keys(v).sort().map(k=>[k,estadoCanonico(v[k])]));
+  return v;
+}
+function igualEstado(a,b){return JSON.stringify(estadoCanonico(a))===JSON.stringify(estadoCanonico(b));}
 function aplicarEstado(d,t){
-  const md=JSON.stringify(DADOS)!==JSON.stringify(d),mt=JSON.stringify(TELAS)!==JSON.stringify(t);
+  const md=!igualEstado(DADOS,d),mt=!igualEstado(TELAS,t);
   Object.keys(DADOS).forEach(k=>{if(!(k in d))delete DADOS[k];});Object.assign(DADOS,d);
   if(mt){TELAS.splice(0,TELAS.length,...t);montarTelas();atual=-1;mostrar(0);}
   if(md){render();letreiro();}
@@ -754,12 +756,12 @@ async function atualizarDados(){
     if(!rows.length){revisao=null;carregado=true;KA.syncStatus="Banco vazio; primeiro salvamento necessário";return;}
     const row=rows[0];
     if(!row.dados?.segmentos||!row.dados.rematricula||!row.dados.novas||!telasValidas(row.telas))throw new Error("Estado remoto inválido");
-    if(row.revision!==revisao||JSON.stringify(row.dados)!==JSON.stringify(DADOS)||JSON.stringify(row.telas)!==JSON.stringify(TELAS)){aplicarEstado(row.dados,row.telas);revisao=row.revision;guardarCache(row);}
+    if(row.revision!==revisao||!igualEstado(row.dados,DADOS)||!igualEstado(row.telas,TELAS)){aplicarEstado(row.dados,row.telas);revisao=row.revision;guardarCache(row);}
     carregado=true;KA.syncStatus="Supabase OK "+new Date().toLocaleTimeString("pt-BR");
   }catch(e){KA.syncStatus="Supabase offline/configuração pendente";kaErro("Sincronização",e);}
   finally{sincronizando=false;kaDiagnostico();}
 }
-setInterval(atualizarDados,5000);
+setInterval(atualizarDados,AJUSTES.recarregarSeg*1000);
 
 // Editor público pelo botão de cadeado (sem autenticação).
 let editando = false;
@@ -1027,7 +1029,7 @@ function iniciar(){
   keep.addEventListener("ended",()=>{try{keep.currentTime=0;}catch(e){}kaPlay();});
   keep.addEventListener("error",()=>{kaErro("Vídeo auxiliar",new Error(keep.error?.message||"Falha de mídia"));kaDiagnostico();});
   keep.src=VIDEO_KEEPALIVE;
-  montarTelas();mostrar(0);tick();setInterval(tick,1000);letreiro();acordado();kaDiagnostico();
+  montarTelas();render();mostrar(0);tick();setInterval(tick,1000);letreiro();acordado();kaDiagnostico();
   if(modoDiag)setInterval(kaDiagnostico,1000);
   atualizarDados();
   // O ciclo normal da apresentação permanece independente do vídeo auxiliar.
