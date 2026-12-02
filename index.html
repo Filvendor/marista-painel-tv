@@ -267,6 +267,9 @@ const AJUSTES = { destaqueSeg: 0, recarregarSeg: 60, zoom: 0.98 };
   /* Editor administrativo */
   #editFab{position:fixed;right:18px;bottom:18px;z-index:1001;width:54px;height:54px;border:0;border-radius:50%;
     background:#173e6e;color:#fff;box-shadow:0 4px 18px #0005;cursor:pointer;display:grid;place-items:center}
+  /* Cadeado discreto: invisível até o ponteiro passar pelo canto inferior direito. */
+  #editFab{opacity:0;transition:opacity .2s ease;}
+  #editFab:hover,#editFab:focus-visible{opacity:1;}
   #editFab svg{width:25px;height:25px}
   #editor{display:none;position:fixed;inset:0;z-index:1002;background:#07182ddd;color:#17304f;align-items:center;justify-content:center;
     padding:18px;font-family:inherit;cursor:auto}
